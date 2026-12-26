@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.ComponentModel.DataAnnotations;
+using Microsoft.EntityFrameworkCore;
 
 namespace Studyflow.Models;
 
@@ -18,7 +19,7 @@ public class ExamQuestion : BaseTable
     public Guid ExamId { get; set; }
     public Exam Exam { get; set; } = null!;
 
-    // TODO (EF Core): [DeleteBehavior(DeleteBehavior.SetNull)] on Group
+    [DeleteBehavior(DeleteBehavior.SetNull)]
     public Guid? GroupId { get; set; }
     public CourseGroupMinor? Group { get; set; }
 

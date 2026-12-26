@@ -15,7 +15,7 @@ public class Exam : BaseTable
 
     [MaxLength(10)]
     public required string Moed { get; set; }
-    [Range(1900, int.MaxValue)]
+    [Range(1901, int.MaxValue)]
     public required int Year { get; set; }
 
     public Guid CourseId { get; set; }
