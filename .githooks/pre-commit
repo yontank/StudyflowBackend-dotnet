@@ -1,0 +1,7 @@
+#!/bin/sh
+# Format + lint (.editorconfig rules) on staged C# files.
+# Fix with: dotnet format WebApplication1.slnx --exclude-diagnostics IDE0073
+# IDE0073 skipped: .editorconfig's header template is the .NET Foundation license, not ours
+# ponytail: checks the working-tree copy of staged files; stash unstaged edits if partial commits matter
+git diff --cached --name-only --diff-filter=ACMR -z -- '*.cs' |
+  xargs -0 -r dotnet format WebApplication1.slnx --verify-no-changes --exclude-diagnostics IDE0073 --include
