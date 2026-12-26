@@ -7,7 +7,7 @@ namespace Studyflow.Models;
 
 public class ExamQuestion : BaseTable
 {
-    [Range(1, int.MaxValue]
+    [Range(1, int.MaxValue)]
     public required int Question { get; set; }
     public int SubQuestion { get; set; } = 1;
 
