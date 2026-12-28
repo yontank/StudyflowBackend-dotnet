@@ -18,9 +18,9 @@ public class ExamQuestion : BaseTable
 
     public Guid ExamId { get; set; }
     public Exam Exam { get; set; } = null!;
+    public Guid? GroupId { get; set; }
 
     [DeleteBehavior(DeleteBehavior.SetNull)]
-    public Guid? GroupId { get; set; }
     public CourseGroupMinor? Group { get; set; }
 
     public List<Card> Cards { get; set; } = [];

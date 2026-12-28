@@ -27,7 +27,7 @@ public class Users
 
     public required string googleSub { get; set; }
 
-    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public List<Card> Cards { get; set; } = [];
 
