@@ -23,9 +23,22 @@ public class CourseEndpoints
         group.MapDelete("/{courseId:guid}", deleteCourse).RequireAuthorization("superuser");
     }
 
-    private static async Task<IResult> getCourses(StudyflowContext db)
+    private static async Task<IResult> getCourses(StudyflowContext db, int skip = 0, int limit = 100)
     {
-        return TypedResults.Ok(await db.Courses.ToListAsync());
+        var courses = await db.Courses.OrderByDescending(c => c.CreatedAt)
+        .Skip(skip)
+        .Take(limit)
+        .Select(c =>
+        new CoursePublic(Id: c.Id,
+         CreatedAt: c.CreatedAt,
+          ExamsAmount: c.Exams.Count,
+           ProfessorName: c.ProfessorName,
+            Code: c.Code, Name: c.Name))
+        .ToListAsync();
+
+        var count = await db.Courses.CountAsync();
+
+        return TypedResults.Ok(new CoursesPublic(data: courses, count: count));
     }
     private static async Task<IResult> createCourse(CourseDto courseDto, StudyflowContext db)
     {
@@ -39,7 +52,7 @@ public class CourseEndpoints
         await db.Courses.AddAsync(course);
         await db.SaveChangesAsync();
 
-        return TypedResults.Created($"/api/v1/courses/{course.Id}", course);
+        return TypedResults.Created($"/api/v1/courses/{course.Id}", new CoursePublic(course, course.Exams.Count));
     }
 
     private static async Task<Results<Ok<Course>, NotFound>> getCourse(Guid courseId, StudyflowContext db)
