@@ -1,10 +1,91 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.EntityFrameworkCore;
+using Npgsql.NameTranslation;
+using Studyflow.Auth;
+using Studyflow.Endpoints;
+using Studyflow.Models;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddValidation();
+
+builder.Services.AddAuthorizationBuilder().AddPolicy("superuser", policy => policy.RequireRole("superuser"));
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o => o.EventsType = typeof(CookiePrincipalValidator)).AddGoogle(googleOptions =>
+{
+    googleOptions.ClientId = builder.Configuration["Authentication:Google:ClientId"] ?? throw new InvalidOperationException("Client ID not set");
+    googleOptions.ClientSecret = builder.Configuration["Authentication:Google:ClientSecret"] ?? throw new InvalidOperationException("Secret ID Not set");
+    googleOptions.Events.OnRemoteFailure = (ctx) =>
+    {
+        var message = ctx.Failure is AuthenticationFailureException f ? f.Message : "Login failed";
+        ctx.Response.Redirect($"http://localhost:5173/login?error={Uri.EscapeDataString(message)}");
+        ctx.HandleResponse(); // "I've answered this request, don't throw"
+        return Task.CompletedTask;
+
+    };
+    googleOptions.Events.OnCreatingTicket = async (ctx) =>
+    {
+        if (!(ctx.User.TryGetProperty("email_verified", out var v) && v.GetBoolean()))
+        {
+            throw new AuthenticationFailureException("email is not verified");
+        }
+
+        var db = ctx.HttpContext.RequestServices.GetRequiredService<StudyflowContext>();
+
+        var googleSub = ctx.User.GetString("sub") ?? throw new InvalidOperationException("sub not found in idinfo");
+        var Email = ctx.User.GetString("email") ?? throw new InvalidOperationException("Email not found in idinfo");
+        var FullName = ctx.User.GetString("given_name") ?? Email.Split("@")[0];
+        var Picture = ctx.User.GetString("picture");
+
+        var db_user = await db.Users.FirstOrDefaultAsync(u => u.googleSub == googleSub);
+
+        if (db_user is null)
+        {
+            var user = new Users
+            {
+                Email = Email,
+                FullName = FullName,
+                Picture = Picture,
+                googleSub = googleSub
+            };
+            await db.Users.AddAsync(user);
+            await db.SaveChangesAsync();
+            db_user = user;
+        }
+
+        if (!db_user.IsActive)
+        {
+            throw new AuthenticationFailureException("User is Inactive");
+        }
+        ctx.Identity?.AddClaim(new Claim("user_id", db_user.Id.ToString()));
+
+        if (db_user.isSuperuser)
+        {
+            ctx.Identity?.AddClaim(new Claim(ClaimTypes.Role, "superuser"));
+        }
+    };
+});
+builder.Services.AddScoped<CookiePrincipalValidator>();
+
+// Postgres enum labels match the C# names exactly, so don't let Npgsql snake_case them
+var enumNames = new NpgsqlNullNameTranslator();
+builder.Services.AddDbContext<StudyflowContext>(options => options
+    .UseNpgsql(
+        builder.Configuration.GetConnectionString("Default") ?? throw new InvalidOperationException("Connection String data doesn't exist"),
+        npgsql => npgsql
+            .MapEnum<Semester>("semester", nameTranslator: enumNames)
+            .MapEnum<State>("state", nameTranslator: enumNames)
+            .MapEnum<Rating>("rating", nameTranslator: enumNames))
+    .UseSnakeCaseNamingConvention());
 
 var app = builder.Build();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -12,30 +93,11 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+var proxy = app.MapGroup("/api/v1").RequireAuthorization().DisableCookieRedirect();
+CourseEndpoints.Map(proxy);
+Account.Map(proxy);
+UserEndpoints.Map(proxy);
+
 app.UseHttpsRedirection();
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast = Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
-
 app.Run();
-
-internal record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
