@@ -1,7 +1,5 @@
 #!/bin/sh
 # Build, then format + lint (.editorconfig rules), then test.
-# Fix with: dotnet format WebApplication1.slnx --exclude-diagnostics IDE0073
-# IDE0073 skipped: .editorconfig's header template is the .NET Foundation license, not ours
 dotnet build WebApplication1.slnx --nologo -v q &&
-  dotnet format WebApplication1.slnx --no-restore --verify-no-changes --exclude-diagnostics IDE0073 &&
+  dotnet format WebApplication1.slnx --no-restore --verify-no-changes &&
   dotnet test WebApplication1.slnx --nologo --no-build
