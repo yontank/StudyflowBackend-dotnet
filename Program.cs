@@ -17,11 +17,10 @@ var builder = WebApplication.CreateBuilder(args);
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy(name: "Cors Policy",
-                      policy =>
-                      {
-                          policy.WithOrigins(origins).AllowCredentials().AllowAnyHeader().AllowAnyMethod();
-                      });
+    options.AddPolicy(name: "Cors Policy", policy =>
+    {
+        policy.WithOrigins(origins).AllowCredentials().AllowAnyHeader().AllowAnyMethod();
+    });
 });
 builder.Services.AddOpenApi();
 builder.Services.AddValidation();
