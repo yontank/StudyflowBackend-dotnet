@@ -90,4 +90,22 @@ No tests yet. Integration tests against PostgreSQL are planned in [#1](https://g
 
 ## Deployment
 
-Not deployed yet. The work is planned in [#4](https://github.com/yontank/StudyflowBackend-dotnet/issues/4) (container), [#5](https://github.com/yontank/StudyflowBackend-dotnet/issues/5) (production configuration), [#9](https://github.com/yontank/StudyflowBackend-dotnet/issues/9) (CI) and [#10](https://github.com/yontank/StudyflowBackend-dotnet/issues/10) (deploy).
+Production runs on an AWS EC2 instance with Docker Compose: Traefik takes HTTPS with a Let's Encrypt certificate and forwards to the ASP.NET Core container, next to PostgreSQL. Before the backend starts, a one-off `migrate` container builds [StudyflowBackend](https://github.com/yontank/StudyflowBackend) and runs its Alembic migrations, since that repo owns the schema. Exam images stay in Amazon S3.
+
+| File | What it does |
+| --- | --- |
+| [`Dockerfile`](Dockerfile) | Two-stage build: the SDK image publishes, the ASP.NET Core runtime image runs it as a non-root user on port 8080 |
+| [`compose.yml`](compose.yml) | The stack: Traefik, PostgreSQL, migrations, backend |
+| [`compose.prod.yml`](compose.prod.yml) | Production overrides: ports 80/443, HTTPS redirect, Let's Encrypt, `restart: always` |
+| [`.env.example`](.env.example) | Every setting the stack needs |
+
+On the instance, with Docker installed, the domain's DNS pointing at it, and ports 80 and 443 open in its security group:
+
+```bash
+git clone https://github.com/yontank/StudyflowBackend-dotnet.git
+cd StudyflowBackend-dotnet
+cp .env.example .env   # then fill in every value
+docker compose -f compose.yml -f compose.prod.yml up -d --build --wait
+```
+
+Still to do before it works on AWS: [#6](https://github.com/yontank/StudyflowBackend-dotnet/issues/6) (S3 without an endpoint URL), [#7](https://github.com/yontank/StudyflowBackend-dotnet/issues/7) (Data Protection keys) and [#8](https://github.com/yontank/StudyflowBackend-dotnet/issues/8) (forwarded headers). CI and automatic deploys are [#9](https://github.com/yontank/StudyflowBackend-dotnet/issues/9) and [#10](https://github.com/yontank/StudyflowBackend-dotnet/issues/10).

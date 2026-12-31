@@ -1,0 +1,42 @@
+# Production overrides for the AWS EC2 instance: HTTPS with Let's Encrypt, restarts.
+#   docker compose -f compose.yml -f compose.prod.yml up -d --build --wait
+services:
+  proxy:
+    restart: always
+    ports:
+      # 80 only redirects to HTTPS
+      - "80:80"
+      - "443:443"
+    volumes:
+      # Keeps the Let's Encrypt certificates when the container is recreated
+      - traefik-certificates:/certificates
+    # Replaces the base command (Compose doesn't merge lists of commands)
+    command:
+      - --providers.docker
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.http.address=:80
+      - --entrypoints.http.http.redirections.entrypoint.to=https
+      - --entrypoints.http.http.redirections.entrypoint.scheme=https
+      - --entrypoints.https.address=:443
+      - --certificatesresolvers.le.acme.storage=/certificates/acme.json
+      - --certificatesresolvers.le.acme.tlschallenge=true
+      - --accesslog
+      - --log
+
+  db:
+    restart: always
+    ports:
+      # Reachable from the instance itself only (psql, backups), never from outside
+      - "127.0.0.1:5432:5432"
+
+  backend:
+    restart: always
+    labels:
+      - traefik.http.routers.backend-dotnet-https.rule=Host(`${DOMAIN:?Variable not set}`)
+      - traefik.http.routers.backend-dotnet-https.entrypoints=https
+      - traefik.http.routers.backend-dotnet-https.tls=true
+      - traefik.http.routers.backend-dotnet-https.tls.certresolver=le
+      - traefik.http.routers.backend-dotnet-https.middlewares=backend-dotnet-ratelimit
+
+volumes:
+  traefik-certificates:

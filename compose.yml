@@ -1,0 +1,87 @@
+# Base stack: Traefik -> ASP.NET Core -> PostgreSQL. Production runs it on an AWS EC2 instance,
+# with compose.prod.yml on top (HTTPS, restarts):
+#   docker compose -f compose.yml -f compose.prod.yml up -d --build --wait
+# Settings come from .env next to this file (see .env.example).
+services:
+  proxy:
+    image: traefik:v3.7
+    volumes:
+      # Lets Traefik read the labels of the other services
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command:
+      - --providers.docker
+      # Only expose services that opt in with traefik.enable=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.http.address=:80
+      - --accesslog
+      - --log
+
+  db:
+    image: postgres:18
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 10s
+      retries: 5
+      start_period: 30s
+      timeout: 10s
+    volumes:
+      - app-db-data:/var/lib/postgresql
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Variable not set}
+      POSTGRES_DB: app
+
+  # The schema belongs to StudyflowBackend's Alembic migrations, so they run from its image
+  # before the backend starts, then the container exits.
+  migrate:
+    build:
+      context: https://github.com/yontank/StudyflowBackend.git#main
+      dockerfile: backend/Dockerfile
+    command: alembic upgrade head
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/app
+      # Required by StudyflowBackend's settings class; the migrations don't use them
+      PROJECT_NAME: Studyflow
+      SECRET_KEY: unused-by-migrations
+      FIRST_SUPERUSER: admin@example.com
+      GOOGLE_CLIENT_ID: unused-by-migrations
+      S3_ACCESS_KEY: unused-by-migrations
+      S3_SECRET_KEY: unused-by-migrations
+
+  backend:
+    build: .
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      # ASP.NET Core reads "__" as ":", so S3__Bucket is the S3:Bucket setting
+      ConnectionStrings__Default: Host=db;Port=5432;Database=app;Username=postgres;Password=${POSTGRES_PASSWORD:?Variable not set}
+      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:?Variable not set}
+      Authentication__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:?Variable not set}
+      S3__AccessKey: ${S3_ACCESS_KEY:?Variable not set}
+      S3__SecretKey: ${S3_SECRET_KEY:?Variable not set}
+      S3__Bucket: ${S3_BUCKET:?Variable not set}
+      # The AWS SDK reads the region from AWS_REGION; it only works once #6 is fixed
+      AWS_REGION: ${AWS_REGION:?Variable not set}
+      Cors__Origins__0: ${FRONTEND_HOST:?Variable not set}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/utils/health-check"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    labels:
+      - traefik.enable=true
+      # The port inside the container (the .NET image default)
+      - traefik.http.services.backend-dotnet.loadbalancer.server.port=8080
+      - traefik.http.routers.backend-dotnet-http.rule=Host(`${DOMAIN:-localhost}`)
+      - traefik.http.routers.backend-dotnet-http.entrypoints=http
+      - traefik.http.routers.backend-dotnet-http.middlewares=backend-dotnet-ratelimit
+      # 100 requests a minute per client, bursts of 60
+      - traefik.http.middlewares.backend-dotnet-ratelimit.ratelimit.average=100
+      - traefik.http.middlewares.backend-dotnet-ratelimit.ratelimit.period=60s
+      - traefik.http.middlewares.backend-dotnet-ratelimit.ratelimit.burst=60
+
+volumes:
+  app-db-data:
