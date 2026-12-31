@@ -1,7 +1,13 @@
 namespace Studyflow.Models;
 
 // Same values as py-fsrs.
-public enum Rating { Again = 1, Hard = 2, Good = 3, Easy = 4 }
+public enum Rating
+{
+    Again = 1,
+    Hard = 2,
+    Good = 3,
+    Easy = 4,
+}
 
 public class ReviewLog : BaseTable
 {

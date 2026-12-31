@@ -2,7 +2,12 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Studyflow.Models;
 
-public enum Semester { A, B, C }
+public enum Semester
+{
+    A,
+    B,
+    C,
+}
 
 public class Exam : BaseTable
 {
@@ -12,6 +17,7 @@ public class Exam : BaseTable
 
     [MaxLength(10)]
     public required string Moed { get; set; }
+
     [Range(1901, int.MaxValue)]
     public required int Year { get; set; }
 

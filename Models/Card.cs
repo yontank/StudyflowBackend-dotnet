@@ -4,7 +4,12 @@ using Microsoft.EntityFrameworkCore;
 namespace Studyflow.Models;
 
 // Same values as py-fsrs.
-public enum State { Learning = 1, Review = 2, Relearning = 3 }
+public enum State
+{
+    Learning = 1,
+    Review = 2,
+    Relearning = 3,
+}
 
 [Index(nameof(UserId), nameof(QuestionId), IsUnique = true)]
 public class Card
@@ -12,6 +17,7 @@ public class Card
     public int Id { get; set; }
 
     public required State State { get; set; }
+
     [Range(0, int.MaxValue)]
     public int? Step { get; set; }
     public double? Stability { get; set; }

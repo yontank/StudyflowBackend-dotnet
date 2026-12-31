@@ -1,4 +1,3 @@
-
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
@@ -12,13 +11,15 @@ public class CookiePrincipalValidator(StudyflowContext db) : CookieAuthenticatio
 
         var user = Guid.TryParse(userId?.Value, out var id) ? await db.Users.FindAsync(id) : null;
 
-        var roleChanged = user is not null && user.isSuperuser != context.Principal!.IsInRole("superuser");
+        var roleChanged =
+            user is not null && user.isSuperuser != context.Principal!.IsInRole("superuser");
 
         if (user is null || !user.IsActive || roleChanged)
         {
             context.RejectPrincipal();
-            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            await context.HttpContext.SignOutAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme
+            );
         }
     }
-
 }

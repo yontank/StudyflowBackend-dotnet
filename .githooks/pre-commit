@@ -1,7 +1,11 @@
 #!/bin/sh
-# Format + lint (.editorconfig rules) on staged C# files.
-# Fix with: dotnet format WebApplication1.slnx --exclude-diagnostics IDE0073
+# Format (CSharpier) + lint (.editorconfig style rules, analyzers) on staged C# files.
+# Fix with: dotnet format style WebApplication1.slnx --exclude-diagnostics IDE0073 (same for analyzers)
 # IDE0073 skipped: .editorconfig's header template is the .NET Foundation license, not ours
+# dotnet format whitespace skipped: CSharpier owns whitespace and they disagree (e.g. ") { }")
 # ponytail: checks the working-tree copy of staged files; stash unstaged edits if partial commits matter
-git diff --cached --name-only --diff-filter=ACMR -z -- '*.cs' |
-  xargs -0 -r dotnet format WebApplication1.slnx --verify-no-changes --exclude-diagnostics IDE0073 --include
+csharpier format .
+for check in style analyzers; do
+  git diff --cached --name-only --diff-filter=ACMR -z -- '*.cs' |
+    xargs -0 -r dotnet format "$check" WebApplication1.slnx --verify-no-changes --exclude-diagnostics IDE0073 --include || exit 1
+done

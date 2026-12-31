@@ -14,6 +14,7 @@ public class Users
     public required string Email { get; set; }
     public bool IsActive { get; set; } = true;
     public bool isSuperuser { get; set; }
+
     [MaxLength(255)]
     public required string FullName { get; set; }
 
@@ -21,11 +22,9 @@ public class Users
     public string? Picture { get; set; }
 
     [MaxLength(255)]
-
     public required string googleSub { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public List<Card> Cards { get; set; } = [];
-
 }
