@@ -14,6 +14,15 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(name: "Cors Policy",
+                      policy =>
+                      {
+                          policy.WithOrigins(origins).AllowCredentials().AllowAnyHeader().AllowAnyMethod();
+                      });
+});
 builder.Services.AddOpenApi();
 builder.Services.AddValidation();
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -119,6 +128,7 @@ builder.Services.AddDbContext<StudyflowContext>(options =>
 
 var app = builder.Build();
 
+app.UseCors("Cors Policy");
 app.UseAuthentication();
 app.UseAuthorization();
 
