@@ -17,6 +17,7 @@ public class CourseEndpoints
         group.MapGet("/{courseId:guid}", getCourse);
         group.MapGet("/", getCourses);
         group.MapGet("{courseId:guid}/completed", getGroupsComplete);
+        group.MapGet("{courseId:guid}/groups", getCourseGroups);
 
         // POST
         group.MapPost("/", createCourse).RequireAuthorization("superuser");
@@ -175,5 +176,24 @@ public class CourseEndpoints
         await db.SaveChangesAsync();
 
         return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> getCourseGroups(StudyflowContext db, Guid courseId)
+    {
+        if (await db.Courses.FindAsync(courseId) is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var groups = await db
+            .CourseGroupMajors.Where(cgm => cgm.CourseId == courseId)
+            .Select(e => new CourseGroupPublic(
+                e.Id,
+                e.Name,
+                e.MinorGroups.Select(m => new CourseGroupMinorBase(m.Id, m.Name)).ToList()
+            ))
+            .ToListAsync();
+
+        return TypedResults.Ok(new CourseGroupsPublic(groups));
     }
 }
