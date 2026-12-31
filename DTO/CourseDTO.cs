@@ -27,3 +27,10 @@ public sealed record CoursesPublic(
     [Required] List<CoursePublic> data,
     [Required] int count
 );
+
+public sealed record CourseDashboard(
+    [Required] int TotalCardsDue,
+    [Required] int SessionCardsDue,
+    [Required] List<GroupChartbarInformation> BestGroups,
+    [Required] List<GroupChartbarInformation> PracticeLog
+);
