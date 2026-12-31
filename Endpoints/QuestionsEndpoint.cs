@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Studyflow.DTO;
+using Studyflow.Models;
 
 namespace Studyflow.Endpoints;
 
@@ -22,6 +23,7 @@ sealed class QuestionsEndpoint
         var group = app.MapGroup("/questions").WithTags("questions");
 
         group.MapGet("/due", getDue);
+        group.MapPost("/{questionId:guid}/review", postReview);
     }
 
     private static async Task<Results<Ok<ExamQuestionS3Responses>, NotFound>> getDue(
@@ -122,4 +124,73 @@ sealed class QuestionsEndpoint
                 Protocol = protocol,
             }
         );
+
+    private static async Task<IResult> postReview(
+        StudyflowContext db,
+        Guid questionId,
+        ClaimsPrincipal user,
+        FsrsSharp.Rating rating,
+        FsrsSharp.Scheduler scheduler
+    )
+    {
+        var userId = Guid.Parse(user.FindFirstValue("user_id")!);
+        var questionDb = await db.ExamQuestions.FindAsync(questionId);
+
+        if (questionDb is null)
+        {
+            return TypedResults.NotFound();
+        }
+        var card = await db.Cards.FirstOrDefaultAsync(c =>
+            c.UserId == userId && c.QuestionId == questionId
+        );
+
+        var fsrsCard = new FsrsSharp.Card();
+
+        if (card is null)
+        {
+            card = new Card
+            {
+                // FsrsSharp starts a card as New (0), which the DB enum lacks; the review overwrites this.
+                State = State.Learning,
+                UserId = userId,
+                QuestionId = questionId,
+            };
+            db.Cards.Add(card);
+        }
+        else
+        {
+            fsrsCard = new FsrsSharp.Card
+            {
+                CardId = card.Id,
+                Difficulty = card.Difficulty,
+                Due = card.Due ?? DateTime.UtcNow,
+                LastReview = card.LastReviewed,
+                Stability = card.Stability,
+                State = (FsrsSharp.State)card.State,
+                Step = card.Step,
+            };
+        }
+        var (newCard, reviewLog) = scheduler.ReviewCard(fsrsCard, rating);
+
+        card.Difficulty = newCard.Difficulty;
+        card.Due = newCard.Due.UtcDateTime;
+        card.State = (State)newCard.State;
+        card.Step = newCard.Step;
+        card.Stability = newCard.Stability;
+        card.LastReviewed = newCard.LastReview?.UtcDateTime;
+
+        db.ReviewLogs.Add(
+            new ReviewLog
+            {
+                Card = card,
+                Rating = (Rating)reviewLog.Rating,
+                ReviewDatetime = reviewLog.ReviewDateTime.UtcDateTime,
+                ReviewDuration = reviewLog.ReviewDurationMs,
+            }
+        );
+
+        await db.SaveChangesAsync();
+
+        return TypedResults.Ok(new { message = "Card has been updated" });
+    }
 }
