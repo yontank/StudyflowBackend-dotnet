@@ -87,7 +87,7 @@ public class CourseEndpoints
 
         var count = await db.Courses.CountAsync();
 
-        return TypedResults.Ok(new CoursesPublic(data: courses, count: count));
+        return TypedResults.Ok(new CoursesPublic(Data: courses, Count: count));
     }
 
     private static async Task<IResult> createCourse(CourseDto courseDto, StudyflowContext db)
@@ -163,7 +163,11 @@ public class CourseEndpoints
         return TypedResults.Ok(result);
     }
 
-    private static async Task<IResult> deleteCourse(Guid courseId, StudyflowContext db)
+    // Returns the deleted course with 200, like Python.
+    private static async Task<Results<Ok<CoursePublic>, NotFound>> deleteCourse(
+        Guid courseId,
+        StudyflowContext db
+    )
     {
         var course = await db.Courses.FindAsync(courseId);
 
@@ -172,10 +176,13 @@ public class CourseEndpoints
             return TypedResults.NotFound();
         }
 
+        // Counted first: the course's exams are deleted with it.
+        var examsAmount = await db.Exams.CountAsync(e => e.CourseId == courseId);
+
         db.Courses.Remove(course);
         await db.SaveChangesAsync();
 
-        return TypedResults.NoContent();
+        return TypedResults.Ok(new CoursePublic(course, examsAmount));
     }
 
     private static async Task<IResult> getCourseGroups(StudyflowContext db, Guid courseId)
