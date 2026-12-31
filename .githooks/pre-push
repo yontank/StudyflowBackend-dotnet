@@ -1,5 +1,9 @@
 #!/bin/sh
-# Build, then format + lint (.editorconfig rules), then test.
+# Build, then format (CSharpier) + lint (.editorconfig style rules, analyzers), then test.
+# dotnet format whitespace skipped: CSharpier owns whitespace and they disagree (e.g. ") { }")
+# IDE0073 skipped: .editorconfig's header template is the .NET Foundation license, not ours
 dotnet build WebApplication1.slnx --nologo -v q &&
-  dotnet format WebApplication1.slnx --no-restore --verify-no-changes &&
+  dotnet csharpier check . &&
+  dotnet format style WebApplication1.slnx --no-restore --verify-no-changes --exclude-diagnostics IDE0073 &&
+  dotnet format analyzers WebApplication1.slnx --no-restore --verify-no-changes --exclude-diagnostics IDE0073 &&
   dotnet test WebApplication1.slnx --nologo --no-build
